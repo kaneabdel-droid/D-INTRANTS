@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, Building2, LayoutDashboard, Boxes, ShoppingCart, HandCoins, Wallet, BookOpen } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, LayoutDashboard, Boxes, ShoppingCart, HandCoins, Wallet, BookOpen, HardDrive, Download, Apple, Smartphone } from 'lucide-react'
 import LanguageSelector from '@/components/LanguageSelector'
 import { getDictionary, getLocale } from '@/dictionaries'
 import { loginDemo } from './actions'
@@ -100,6 +100,30 @@ export default async function DecouvrirDintrantsPage({
                   <p className="text-foreground-muted">{m.desc}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Version Locale 100 % Hors-ligne */}
+        <section className="py-16 bg-primary/5 border-t border-surface-border">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-4xl text-center space-y-5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold uppercase text-primary">
+              <HardDrive className="w-3.5 h-3.5" /> D-INTRANTS Local · Sans Internet requis
+            </span>
+            <h2 className="text-2xl md:text-3xl font-bold font-heading">Installez D-INTRANTS Local en 1 clic</h2>
+            <p className="text-foreground-muted max-w-2xl mx-auto">
+              Essai gratuit de 7 jours inclus à l&apos;installation. Fonctionne sur Windows, macOS, Android &amp; iOS avec synchronisation chiffrée et reçus PDF.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3">
+              <a href="/downloads/D-INTRANTS-Local-Setup.exe" download className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-white shadow hover:opacity-90">
+                <Download className="w-4 h-4" /> Windows (.exe)
+              </a>
+              <a href="/downloads/D-INTRANTS-Local-Installer-Mac.command" download className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-background px-5 py-3 text-sm font-bold text-foreground hover:border-primary">
+                <Apple className="w-4 h-4" /> macOS (.command)
+              </a>
+              <a href="/local-app/index.html" className="inline-flex items-center gap-2 rounded-xl border border-primary/40 bg-background px-5 py-3 text-sm font-bold text-primary hover:bg-primary/10">
+                <Smartphone className="w-4 h-4" /> Mobile (Android / iOS)
+              </a>
             </div>
           </div>
         </section>

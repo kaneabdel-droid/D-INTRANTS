@@ -1,0 +1,18 @@
+{
+  "name": "D-INTRANTS Local — Gestion Magasins d'Intrants Agricoles",
+  "short_name": "D-INTRANTS Local",
+  "description": "Version installable autonome de D-INTRANTS — Stocks d'intrants, Caisse POS, Clients & Créances, Fournisseurs, Trésorerie & Multi-magasins.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#090f0c",
+  "theme_color": "#15803d",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

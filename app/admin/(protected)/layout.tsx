@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { LayoutDashboard, Building2, Inbox, CreditCard, Settings, LogOut } from 'lucide-react'
+import { LayoutDashboard, Building2, Inbox, CreditCard, Settings, LogOut, KeyRound } from 'lucide-react'
 import { getSharedAdminUser, getLocalUser } from '@/utils/supabase/admin-identity'
 import { isAdminEmail } from '@/lib/admin/auth'
 
@@ -23,6 +23,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/entreprises', label: 'Entreprises', icon: Building2 },
     { href: '/admin/demandes', label: 'Demandes', icon: Inbox },
     { href: '/admin/paiements', label: 'Paiements', icon: CreditCard },
+    { href: '/admin/licences', label: 'Licences Locales', icon: KeyRound },
     { href: '/admin/config', label: 'Configuration', icon: Settings },
   ]
 

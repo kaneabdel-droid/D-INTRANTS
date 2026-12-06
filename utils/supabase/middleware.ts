@@ -140,6 +140,9 @@ export async function updateSession(request: NextRequest) {
     !pathname.startsWith('/auth') &&
     !pathname.startsWith('/decouvrir-dintrants') &&
     !pathname.startsWith('/tarifs') &&
+    !pathname.startsWith('/checkout-local') &&
+    !pathname.startsWith('/downloads') &&
+    !pathname.startsWith('/local-app') &&
     !pathname.startsWith('/guide') &&
     !pathname.startsWith('/api')
   ) {
