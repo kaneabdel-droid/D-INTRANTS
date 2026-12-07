@@ -57,6 +57,9 @@ export default async function TarifsPage() {
                 <a href="/downloads/D-INTRANTS-Local-Installer-Mac.command" download className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-background px-5 py-2.5 text-sm font-bold text-foreground hover:border-primary">
                   <Apple className="w-4 h-4" /> Installer sur Mac (.command)
                 </a>
+                <a href="/downloads/D-INTRANTS-Local-Installer-Linux.sh" download className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-background px-4 py-2.5 text-sm font-bold text-foreground hover:border-primary">
+                  Linux (.sh)
+                </a>
                 <a href="/local-app/index.html" className="inline-flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-bold text-primary hover:bg-primary/20">
                   <Smartphone className="w-4 h-4" /> Ouvrir / Installer sur Mobile
                 </a>

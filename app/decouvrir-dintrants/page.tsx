@@ -121,6 +121,9 @@ export default async function DecouvrirDintrantsPage({
               <a href="/downloads/D-INTRANTS-Local-Installer-Mac.command" download className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-background px-5 py-3 text-sm font-bold text-foreground hover:border-primary">
                 <Apple className="w-4 h-4" /> macOS (.command)
               </a>
+                <a href="/downloads/D-INTRANTS-Local-Installer-Linux.sh" download className="inline-flex items-center gap-2 rounded-xl border border-surface-border bg-background px-4 py-2.5 text-sm font-bold text-foreground hover:border-primary">
+                  Linux (.sh)
+                </a>
               <a href="/local-app/index.html" className="inline-flex items-center gap-2 rounded-xl border border-primary/40 bg-background px-5 py-3 text-sm font-bold text-primary hover:bg-primary/10">
                 <Smartphone className="w-4 h-4" /> Mobile (Android / iOS)
               </a>

@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { KeyRound, Copy, Check, ShieldAlert, ShieldCheck, RefreshCw, Laptop, AlertTriangle } from 'lucide-react'
 
 type LocalTier = 'standard' | 'medium' | 'premium' | 'premium_plus'
-type LocalPay = 'full' | 'tranche_1' | 'suspended'
+type LocalPay = 'full' | 'tranche_1' | 'subscription' | 'suspended'
 
 const TIER_PRICES: Record<LocalTier, number> = {
   standard: 220000,
@@ -21,6 +21,14 @@ export default function LicencesClient({ hasSigningKey = true }: { hasSigningKey
   const [result, setResult] = useState<{ licenseKey: string; payload: any } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [history, setHistory] = useState<{ id: string; org: string; tier: string; pay: string; maxDevices: number; due: string | null; key: string; at: string }[]>([])
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem('demba_lic_history_d-intrants')
+      if (raw) setHistory(JSON.parse(raw))
+    } catch {}
+  }, [])
 
   const [updLoading, setUpdLoading] = useState(false)
   const [updCode, setUpdCode] = useState<string | null>(null)
@@ -60,7 +68,15 @@ export default function LicencesClient({ hasSigningKey = true }: { hasSigningKey
         licenseId: fd.get('licenseId'),
       })
       if (res?.error) setError(res.error)
-      else if (res?.licenseKey) setResult({ licenseKey: res.licenseKey, payload: res.payload })
+      else if (res?.licenseKey) {
+        setResult({ licenseKey: res.licenseKey, payload: res.payload })
+        const entry = { id: res.payload.id, org: res.payload.gie, tier: res.payload.tier, pay: res.payload.pay, maxDevices: res.payload.maxDevices, due: res.payload.due, key: res.licenseKey, at: new Date().toISOString().slice(0, 10) }
+        setHistory((prev) => {
+          const next = [entry, ...prev].slice(0, 50)
+          try { window.localStorage.setItem('demba_lic_history_d-intrants', JSON.stringify(next)) } catch {}
+          return next
+        })
+      }
     } finally { setLoading(false) }
   }
 
@@ -131,18 +147,19 @@ export default function LicencesClient({ hasSigningKey = true }: { hasSigningKey
             <select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value as LocalPay)} className={inputClass}>
               <option value="full">Paiement intégral — Illimité à vie ({totalPrice.toLocaleString('fr-FR')} F)</option>
               <option value="tranche_1">1re tranche payée — Échéance 2e tranche</option>
+              <option value="subscription">Abonnement annuel / mensuel (avec date d&apos;expiration)</option>
               <option value="suspended">Clé de suspension (révocation)</option>
             </select>
           </div>
 
-          {paymentStatus === 'tranche_1' && (
+          {(paymentStatus === 'tranche_1' || paymentStatus === 'subscription') && (
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-foreground-muted">1re tranche payée (FCFA)</label>
                 <input name="tranche1Paid" type="number" defaultValue={defaultTranche} className={inputClass} />
               </div>
               <div>
-                <label className="text-xs font-semibold text-foreground-muted">Échéance 2e tranche *</label>
+                <label className="text-xs font-semibold text-foreground-muted">{paymentStatus === 'subscription' ? "Date d'expiration abonnement *" : 'Échéance 2e tranche *'}</label>
                 <input name="tranche2DueDate" type="date" defaultValue={defaultDueDate} required className={inputClass} />
               </div>
             </div>
@@ -207,6 +224,42 @@ export default function LicencesClient({ hasSigningKey = true }: { hasSigningKey
           )}
         </form>
       </div>
+
+      {history.length > 0 && (
+        <div className="rounded-xl border border-surface-border bg-surface p-6 space-y-3">
+          <h2 className="font-semibold text-base">Historique des licences émises ({history.length})</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="text-foreground-muted border-b border-surface-border">
+                <tr>
+                  <th className="text-left py-2">ID</th>
+                  <th className="text-left py-2">Organisation</th>
+                  <th className="text-left py-2">Palier</th>
+                  <th className="text-left py-2">Type</th>
+                  <th className="text-left py-2">Postes</th>
+                  <th className="text-left py-2">Échéance</th>
+                  <th className="text-right py-2">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((h) => (
+                  <tr key={h.id + h.at} className="border-b border-surface-border/50">
+                    <td className="py-2 font-mono font-semibold">{h.id}</td>
+                    <td className="py-2">{h.org}</td>
+                    <td className="py-2 uppercase">{h.tier}</td>
+                    <td className="py-2">{h.pay}</td>
+                    <td className="py-2">{h.maxDevices}</td>
+                    <td className="py-2">{h.due || 'Illimité'}</td>
+                    <td className="py-2 text-right">
+                      <button type="button" onClick={() => copyText(h.key)} className="text-primary font-semibold hover:underline">Copier clé</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
