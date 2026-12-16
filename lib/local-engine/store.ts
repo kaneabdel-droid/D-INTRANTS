@@ -52,6 +52,8 @@ function createInitialDb(): LocalDatabase {
         {
           id: DEFAULT_GIE_ID,
           nom: 'D-INTRANTS (Mode Local)',
+          statut: 'actif',
+          palier: 'premium_plus',
           abonnement_statut: 'actif',
           subscription_tier: 'premium',
           devise: 'XOF',
@@ -65,7 +67,7 @@ function createInitialDb(): LocalDatabase {
         {
           id: DEFAULT_USER_ID,
           entreprise_id: DEFAULT_GIE_ID,
-          role: 'admin',
+          role: 'admin_entreprise',
           identifiant: 'admin',
           nom_complet: 'Administrateur Local',
           email: 'local@d-intrants.app',
@@ -91,9 +93,24 @@ export function readLocalDb(): LocalDatabase {
       const raw = fs.readFileSync(/*turbopackIgnore: true*/ filePath, 'utf8')
       const parsed = JSON.parse(raw) as LocalDatabase
       if (parsed && typeof parsed === 'object' && parsed.tables) {
-        cachedDb = parsed
-        cachedMtime = stat.mtimeMs
-        return cachedDb
+        let migrated = false
+        for (const u of parsed.tables.utilisateurs || []) {
+          if (u && u.role === 'admin') {
+            u.role = 'admin_entreprise'
+            migrated = true
+          }
+        }
+        for (const e of parsed.tables.entreprises || []) {
+          if (e && !e.statut) { e.statut = 'actif'; migrated = true }
+          if (e && !e.palier) { e.palier = 'premium_plus'; migrated = true }
+        }
+        if (migrated) {
+          writeLocalDb(parsed)
+        } else {
+          cachedDb = parsed
+          cachedMtime = stat.mtimeMs
+        }
+        return parsed
       }
     } catch {
       // Fall through to recreate if corrupted
@@ -150,6 +167,8 @@ export function replaceAllTablesFromSaas(payload: {
     gies.unshift({
       id: activeGieId,
       nom: payload.organizationName || 'Mon GIE',
+      statut: 'actif',
+      palier: 'premium_plus',
       abonnement_statut: 'actif',
       subscription_tier: 'premium',
       devise: 'XOF',
@@ -165,6 +184,8 @@ export function replaceAllTablesFromSaas(payload: {
       if (g.id === activeGieId) {
         g.compte_verrouille = false
         g.essai_expire_le = null
+        if (!g.statut) g.statut = 'actif'
+        if (!g.palier) g.palier = 'premium_plus'
         if (!g.subscription_tier) g.subscription_tier = 'premium'
       }
     }
@@ -172,7 +193,7 @@ export function replaceAllTablesFromSaas(payload: {
 
   let activeUser =
     (payload.userId && users.find((u) => u.id === payload.userId)) ||
-    users.find((u) => String(u.role || '').toLowerCase() === 'admin' && u.entreprise_id === activeGieId) ||
+    users.find((u) => String(u.role || '').toLowerCase() === 'admin_entreprise' && u.entreprise_id === activeGieId) ||
     users.find((u) => u.entreprise_id === activeGieId) ||
     users[0]
 
@@ -180,7 +201,7 @@ export function replaceAllTablesFromSaas(payload: {
     activeUser = {
       id: payload.userId || DEFAULT_USER_ID,
       entreprise_id: activeGieId,
-      role: 'admin',
+      role: 'admin_entreprise',
       identifiant: payload.userEmail?.split('@')[0] || 'admin',
       nom_complet: payload.organizationName || 'Administrateur',
       email: payload.userEmail || 'local@d-intrants.app',
