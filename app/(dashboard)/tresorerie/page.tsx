@@ -125,10 +125,10 @@ export default async function TresoreriePage({ searchParams }: { searchParams: P
           const directConfig = parseCompteDirectConfig(compte.cle_webhook)
           const directParams = directInfo
             ? new URLSearchParams({
-                methode: directInfo.methode,
-                compte: compte.nom,
-                ...(compte.identifiant_marchand ? { identifiant: compte.identifiant_marchand } : {}),
-              }).toString()
+              methode: directInfo.methode,
+              compte: compte.nom,
+              ...(compte.identifiant_marchand ? { identifiant: compte.identifiant_marchand } : {}),
+            }).toString()
             : ''
           return (
             <div
@@ -203,16 +203,13 @@ export default async function TresoreriePage({ searchParams }: { searchParams: P
                   {m.type_mouvement === 'entree' ? '+' : '-'}{Number(m.montant).toLocaleString('fr-FR')}
                 </td>
                 <td className="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
-                  {m.reference_type ? (
-                    <span className="text-xs text-foreground-muted capitalize">{m.reference_type.replace('_', ' ')}</span>
-                  ) : (
-                    <EcritureRowActions
-                      ecriture={m}
-                      comptes={comptes ?? []}
-                      compteContrepartieId={m.reference_id ? compteParEcritureVirementId.get(m.reference_id) ?? null : null}
-                      dict={dict}
-                    />
-                  )}
+                  <EcritureRowActions
+                    ecriture={m}
+                    comptes={comptes ?? []}
+                    compteContrepartieId={m.reference_id && !m.reference_type ? compteParEcritureVirementId.get(m.reference_id) ?? null : null}
+                    originLabel={m.reference_type ? m.reference_type.replace('_', ' ') : null}
+                    dict={dict}
+                  />
                 </td>
               </tr>
             ))}

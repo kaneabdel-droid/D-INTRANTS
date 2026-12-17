@@ -337,6 +337,81 @@ export async function deleteEcritureTresorerie(id: string): Promise<ActionResult
   return { success: true }
 }
 
+export async function annulerOperationTresorerie(id: string): Promise<ActionResult> {
+  const context = await requireGerantOuTresorier('/tresorerie', 'modifier')
+  const supabase = await createClient()
+
+  const { data: existante, error: fetchErr } = await supabase
+    .from('journal_tresorerie')
+    .select('id, compte_tresorerie_id, type_mouvement, montant, categorie, motif, reference_id, reference_type')
+    .eq('id', id)
+    .eq('magasin_id', context.magasinId)
+    .single()
+
+  if (fetchErr || !existante) {
+    return { error: 'Écriture introuvable' }
+  }
+
+  if (!existante.reference_type) {
+    return deleteEcritureTresorerie(id)
+  }
+
+  if (existante.reference_type === 'vente' && existante.reference_id) {
+    const { error } = await supabase.rpc('annuler_vente', { p_vente_id: existante.reference_id })
+    if (error) return { error: error.message }
+    revalidatePath('/tresorerie')
+    revalidatePath('/ventes')
+    revalidatePath('/stock')
+    revalidatePath('/creances')
+    return { success: true }
+  }
+
+  if (existante.reference_type === 'achat' && existante.reference_id) {
+    const { error } = await supabase.rpc('annuler_achat', { p_achat_id: existante.reference_id })
+    if (error) return { error: error.message }
+    revalidatePath('/tresorerie')
+    revalidatePath('/achats')
+    revalidatePath('/stock')
+    revalidatePath('/dettes')
+    return { success: true }
+  }
+
+  if (existante.reference_type === 'charge' && existante.reference_id) {
+    const { error: errJrn } = await supabase
+      .from('journal_tresorerie')
+      .delete()
+      .eq('id', id)
+      .eq('magasin_id', context.magasinId)
+    if (errJrn) return { error: errJrn.message }
+
+    await supabase
+      .from('charges')
+      .delete()
+      .eq('id', existante.reference_id)
+      .eq('magasin_id', context.magasinId)
+
+    revalidatePath('/tresorerie')
+    revalidatePath('/charges')
+    return { success: true }
+  }
+
+  // Contre-passation sécurisée pour les autres opérations liées (règlement créance/dette, etc.)
+  const sensInverse = existante.type_mouvement === 'entree' ? 'sortie' : 'entree'
+  const { error: errContre } = await supabase.from('journal_tresorerie').insert({
+    magasin_id: context.magasinId,
+    compte_tresorerie_id: existante.compte_tresorerie_id,
+    type_mouvement: sensInverse,
+    montant: Number(existante.montant),
+    categorie: 'autre',
+    motif: `Annulation (${existante.reference_type}) — ${existante.motif || 'Opération de trésorerie'}`,
+    utilisateur_id: context.userId,
+  })
+  if (errContre) return { error: errContre.message }
+
+  revalidatePath('/tresorerie')
+  return { success: true }
+}
+
 export async function configurerCompteEncaissementDirect(formData: FormData): Promise<ActionResult> {
   const context = await requireGerantOuTresorier('/tresorerie', 'ecrire')
   const supabase = await createClient()

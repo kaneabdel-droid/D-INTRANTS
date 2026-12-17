@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Dictionary } from '@/dictionaries'
-import { updateEcritureTresorerie, deleteEcritureTresorerie } from './actions'
+import { updateEcritureTresorerie, deleteEcritureTresorerie, annulerOperationTresorerie } from './actions'
 
 type Compte = { id: string; nom: string }
 type Ecriture = {
@@ -15,17 +15,20 @@ type Ecriture = {
   categorie: string | null
   motif: string | null
   reference_id?: string | null
+  reference_type?: string | null
 }
 
 export default function EcritureRowActions({
   ecriture,
   comptes,
   compteContrepartieId,
+  originLabel,
   dict,
 }: {
   ecriture: Ecriture
   comptes: Compte[]
   compteContrepartieId?: string | null
+  originLabel?: string | null
   dict: Dictionary
 }) {
   const t = dict.tresorerie
@@ -71,6 +74,42 @@ export default function EcritureRowActions({
     const res = await deleteEcritureTresorerie(ecriture.id)
     if (res?.error) toast.error(res.error)
     else toast.success(t.ecritureDeleted)
+  }
+
+  async function handleCancelLinked() {
+    const label = originLabel || ecriture.reference_type || 'opération'
+    const msg =
+      ecriture.reference_type === 'vente'
+        ? `Annuler cette vente et son encaissement de ${Number(ecriture.montant).toLocaleString('fr-FR')} FCFA (le stock sera restauré) ?`
+        : ecriture.reference_type === 'achat'
+          ? `Annuler cet achat et son décaissement de ${Number(ecriture.montant).toLocaleString('fr-FR')} FCFA (le stock sera ajusté) ?`
+          : `Annuler cette opération (${label}) de ${Number(ecriture.montant).toLocaleString('fr-FR')} FCFA sur le journal de trésorerie ?`
+    if (!confirm(msg)) return
+    setLoading(true)
+    const res = await annulerOperationTresorerie(ecriture.id)
+    setLoading(false)
+    if (res?.error) toast.error(res.error)
+    else toast.success('Opération annulée sur le journal de trésorerie')
+  }
+
+  if (ecriture.reference_type) {
+    return (
+      <div className="flex items-center justify-end gap-2">
+        <span className="text-xs text-foreground-muted capitalize">
+          {originLabel || ecriture.reference_type.replace('_', ' ')}
+        </span>
+        <button
+          type="button"
+          onClick={handleCancelLinked}
+          disabled={loading}
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-danger hover:bg-danger/10 disabled:opacity-50"
+          title="Annuler cette opération"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>Annuler</span>
+        </button>
+      </div>
+    )
   }
 
   return (
