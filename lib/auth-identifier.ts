@@ -86,21 +86,71 @@ export async function resoudreAuthEmail(
       // Tolérance si la colonne identifiant n'est pas dans le schéma cache
     }
 
-    // 2. Fallback par téléphone direct
+    // 2. Fallback par téléphone normalisé (ignore espaces, tirets, préfixe +221…)
     if (!userRow && phoneDigits.length >= 7) {
+      const targetEnd = phoneDigits.slice(-9)
+      const samePhone = (val?: string | null) => {
+        const d = extraireChiffresTelephone(val)
+        return d.length >= 7 && (d.endsWith(targetEnd) || targetEnd.endsWith(d.slice(-9)))
+      }
+
+      // 2a. utilisateurs.telephone (comparaison sur chiffres uniquement)
       try {
-        const phoneEnd = phoneDigits.slice(-9)
-        const { data: phoneMatch } = await supabaseAdmin
+        const { data: usersWithPhone } = await supabaseAdmin
           .from('utilisateurs')
-          .select('id')
-          .ilike('telephone', `%${phoneEnd}%`)
-          .limit(1)
-          .maybeSingle()
-        if (phoneMatch) {
-          userRow = phoneMatch
-        }
+          .select('id, telephone')
+          .not('telephone', 'is', null)
+          .limit(2000)
+        const matched = (usersWithPhone ?? []).find((u) => samePhone(u.telephone))
+        if (matched) userRow = { id: matched.id }
       } catch {
         // Ignorer
+      }
+
+      // 2b. entreprises.telephone -> gérant ou admin de cette entreprise
+      if (!userRow) {
+        try {
+          const { data: entsWithPhone } = await supabaseAdmin
+            .from('entreprises')
+            .select('id, telephone')
+            .not('telephone', 'is', null)
+            .limit(2000)
+          const matchedEnt = (entsWithPhone ?? []).find((e) => samePhone(e.telephone))
+          if (matchedEnt) {
+            const { data: gerants } = await supabaseAdmin
+              .from('utilisateurs')
+              .select('id, role')
+              .eq('entreprise_id', matchedEnt.id)
+              .in('role', ['gerant', 'admin_entreprise'])
+            const preferred =
+              (gerants ?? []).find((g) => g.role === 'gerant') ?? (gerants ?? [])[0]
+            if (preferred) userRow = { id: preferred.id }
+          }
+        } catch {
+          // Ignorer
+        }
+      }
+
+      // 2c. auth.users (phone ou user_metadata.telephone)
+      if (!userRow) {
+        try {
+          const { data: listData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
+          const matchedAuth = (listData?.users ?? []).find(
+            (u) =>
+              samePhone(u.phone) ||
+              samePhone(u.user_metadata?.telephone) ||
+              samePhone(u.user_metadata?.phone)
+          )
+          if (matchedAuth?.email) {
+            return {
+              email: matchedAuth.email,
+              isSynthetic: estEmailSynthetique(matchedAuth.email),
+              userId: matchedAuth.id,
+            }
+          }
+        } catch {
+          // Ignorer
+        }
       }
     }
 
