@@ -4,6 +4,7 @@ import { getDictionary, getLocale } from '@/dictionaries'
 import CreateVenteButton from './CreateVenteButton'
 import PrintJournalButton from '@/components/PrintJournalButton'
 import VentesClientView from './VentesClientView'
+import { parseCompteDirectConfig } from '@/lib/compte-direct-config'
 
 export default async function VentesPage({
   searchParams,
@@ -40,11 +41,24 @@ export default async function VentesPage({
     .eq('magasin_id', context.magasinId)
     .order('nom')
 
-  const { data: comptes } = await supabase
+  const { data: comptesRaw } = await supabase
     .from('comptes_tresorerie')
-    .select('id, nom, type_compte, fournisseur_electronique, identifiant_marchand')
+    .select('id, nom, type_compte, fournisseur_electronique, identifiant_marchand, cle_webhook')
     .eq('magasin_id', context.magasinId)
     .order('nom')
+
+  const comptes = (comptesRaw ?? []).map((cpt) => {
+    const cfg = parseCompteDirectConfig(cpt.cle_webhook)
+    return {
+      id: cpt.id,
+      nom: cpt.nom,
+      type_compte: cpt.type_compte,
+      fournisseur_electronique: cpt.fournisseur_electronique,
+      identifiant_marchand: cpt.identifiant_marchand,
+      qr_code_url: cfg.qrCodeDataUrl ?? null,
+      details_bancaires: cfg.detailsBancaires ?? null,
+    }
+  })
 
   let ventesQuery = supabase
     .from('ventes')

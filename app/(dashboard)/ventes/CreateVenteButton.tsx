@@ -19,6 +19,8 @@ type Compte = {
   type_compte: string
   fournisseur_electronique?: string | null
   identifiant_marchand?: string | null
+  qr_code_url?: string | null
+  details_bancaires?: string | null
 }
 
 function detecterMethodeDirecte(compte?: Compte | null): 'wave' | 'orange_money' | 'tpe_carte' | null {
@@ -73,6 +75,8 @@ export default function CreateVenteButton({
     initialMethode: 'wave' | 'orange_money' | 'tpe_carte'
     compteNom: string
     identifiantMarchand?: string | null
+    qrCodeUrl?: string | null
+    detailsBancaires?: string | null
   } | null>(null)
 
   const defaultCompteId = (comptes.find((co) => co.type_compte === 'caisse') || comptes[0])?.id || ''
@@ -158,6 +162,8 @@ export default function CreateVenteButton({
           initialMethode: methodeDirecte,
           compteNom: compteChoisi.nom,
           identifiantMarchand: compteChoisi.identifiant_marchand ?? null,
+          qrCodeUrl: compteChoisi.qr_code_url ?? null,
+          detailsBancaires: compteChoisi.details_bancaires ?? null,
         })
       }
     }
@@ -338,6 +344,8 @@ export default function CreateVenteButton({
           initialMethode={encaissementDirect.initialMethode}
           compteNom={encaissementDirect.compteNom}
           identifiantMarchand={encaissementDirect.identifiantMarchand}
+          qrCodeUrl={encaissementDirect.qrCodeUrl}
+          detailsBancaires={encaissementDirect.detailsBancaires}
           onClose={() => setEncaissementDirect(null)}
           onSuccess={() => {
             toast.success('Encaissement direct enregistré (0 % commission)')

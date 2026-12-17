@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { requireGerantOuTresorier } from '@/lib/auth/getCurrentUserContext'
+import { serializeCompteDirectConfig } from '@/lib/compte-direct-config'
 
 type ActionResult = { success?: true; error?: string }
 
@@ -333,5 +334,46 @@ export async function deleteEcritureTresorerie(id: string): Promise<ActionResult
   }
 
   revalidatePath('/tresorerie')
+  return { success: true }
+}
+
+export async function configurerCompteEncaissementDirect(formData: FormData): Promise<ActionResult> {
+  const context = await requireGerantOuTresorier('/tresorerie', 'ecrire')
+  const supabase = await createClient()
+
+  const compteId = (formData.get('compte_tresorerie_id') as string)?.trim()
+  const fournisseur = ((formData.get('fournisseur_electronique') as string) || '').trim() || null
+  const identifiantMarchand = ((formData.get('identifiant_marchand') as string) || '').trim() || null
+  const detailsBancaires = ((formData.get('details_bancaires') as string) || '').trim() || null
+  const qrCodeDataUrl = ((formData.get('qr_code_data_url') as string) || '').trim() || null
+
+  if (!compteId) return { error: 'Un compte est requis' }
+  if (fournisseur && !['wave', 'orange_money', 'generique'].includes(fournisseur)) {
+    return { error: 'Opérateur invalide' }
+  }
+  if (qrCodeDataUrl && (!qrCodeDataUrl.startsWith('data:image/') || qrCodeDataUrl.length > 350000)) {
+    return { error: 'Image QR Code invalide ou trop volumineuse' }
+  }
+
+  const serializedConfig = serializeCompteDirectConfig({
+    qrCodeDataUrl,
+    detailsBancaires,
+  })
+
+  const { error } = await supabase
+    .from('comptes_tresorerie')
+    .update({
+      fournisseur_electronique: fournisseur,
+      identifiant_marchand: identifiantMarchand,
+      cle_webhook: serializedConfig,
+    })
+    .eq('id', compteId)
+    .eq('magasin_id', context.magasinId)
+    .in('type_compte', ['mobile_money', 'banque'])
+
+  if (error) return { error: error.message }
+
+  revalidatePath('/tresorerie')
+  revalidatePath('/ventes')
   return { success: true }
 }
