@@ -46,3 +46,4 @@ export function detecterMethodeDirecte(compte?: {
   if (compte.type_compte === 'mobile_money') return { methode: 'wave', label: 'Direct 0%' }
   return null
 }
+

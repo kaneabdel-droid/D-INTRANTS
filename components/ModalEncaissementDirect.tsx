@@ -90,7 +90,7 @@ export function ModalEncaissementDirect({
     const waveNum =
       (initialMethode === "wave" && identifiantMarchand?.trim()) ||
       compteWave?.numeroOuCode ||
-      "+221774500000";
+      "Non configuré (à renseigner)";
     const wavePayload = `https://pay.wave.com/m/${encodeURIComponent(
       waveNum.replace(/\s+/g, "")
     )}?amount=${montant}`;
@@ -104,7 +104,7 @@ export function ModalEncaissementDirect({
     const omCode =
       (initialMethode === "orange_money" && identifiantMarchand?.trim()) ||
       compteOm?.numeroOuCode ||
-      "781045";
+      "CODE_MARCHAND";
     const omPayload = `OMPAY:${omCode}:${montant}`;
 
     QRCode.toDataURL(omPayload, { width: 220, margin: 1 })
@@ -117,11 +117,11 @@ export function ModalEncaissementDirect({
   const waveNumeroAffiche =
     (initialMethode === "wave" && identifiantMarchand?.trim()) ||
     compteWave?.numeroOuCode ||
-    "+221 77 450 00 00";
+    "Non configuré (à renseigner)";
   const omCodeAffiche =
     (initialMethode === "orange_money" && identifiantMarchand?.trim()) ||
     compteOm?.numeroOuCode ||
-    "781045";
+    "CODE_MARCHAND";
   const tpeDisponibles = comptes.filter((c) => c.type === "tpe_banque" && c.actif);
   const compteTpeActuel = tpeDisponibles.find((t) => t.id === tpeSelectionneId) || tpeDisponibles[0];
 
@@ -170,9 +170,8 @@ export function ModalEncaissementDirect({
         setErreur("Veuillez saisir le N° d'autorisation ou STAN imprimé sur le ticket du TPE bancaire.");
         return;
       }
-      referenceExterne = `STAN-${tpeStanAutorisation.trim()}${
-        tpeDerniersChiffres ? ` / Carte **** ${tpeDerniersChiffres.trim()}` : ""
-      }`;
+      referenceExterne = `STAN-${tpeStanAutorisation.trim()}${tpeDerniersChiffres ? ` / Carte **** ${tpeDerniersChiffres.trim()}` : ""
+        }`;
       methodeLibelle = `TPE Carte Bancaire (${compteNom || compteTpeActuel?.banqueOuOperateur || "Banque"} - ${tpeReseauCarte})`;
       terminalNom = compteNom || compteTpeActuel?.nom || "TPE Bancaire Intrants";
     } else if (methodeActive === "especes") {
@@ -321,11 +320,10 @@ export function ModalEncaissementDirect({
               <button
                 type="button"
                 onClick={() => setMethodeActive("wave")}
-                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${
-                  methodeActive === "wave"
+                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${methodeActive === "wave"
                     ? "border-sky-500 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold shadow-xs"
                     : "border-surface-border text-foreground-muted hover:bg-black/5 dark:hover:bg-white/5"
-                }`}
+                  }`}
               >
                 <Smartphone className="w-5 h-5 text-sky-500" />
                 <span className="text-xs">Wave Direct</span>
@@ -337,11 +335,10 @@ export function ModalEncaissementDirect({
               <button
                 type="button"
                 onClick={() => setMethodeActive("orange_money")}
-                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${
-                  methodeActive === "orange_money"
+                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${methodeActive === "orange_money"
                     ? "border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400 font-bold shadow-xs"
                     : "border-surface-border text-foreground-muted hover:bg-black/5 dark:hover:bg-white/5"
-                }`}
+                  }`}
               >
                 <Smartphone className="w-5 h-5 text-orange-500" />
                 <span className="text-xs">Orange Money</span>
@@ -353,11 +350,10 @@ export function ModalEncaissementDirect({
               <button
                 type="button"
                 onClick={() => setMethodeActive("tpe_carte")}
-                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${
-                  methodeActive === "tpe_carte"
+                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${methodeActive === "tpe_carte"
                     ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold shadow-xs"
                     : "border-surface-border text-foreground-muted hover:bg-black/5 dark:hover:bg-white/5"
-                }`}
+                  }`}
               >
                 <CreditCard className="w-5 h-5 text-emerald-500" />
                 <span className="text-xs">TPE LBA / CNCAS</span>
@@ -369,11 +365,10 @@ export function ModalEncaissementDirect({
               <button
                 type="button"
                 onClick={() => setMethodeActive("especes")}
-                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${
-                  methodeActive === "especes"
+                className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${methodeActive === "especes"
                     ? "border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold shadow-xs"
                     : "border-surface-border text-foreground-muted hover:bg-black/5 dark:hover:bg-white/5"
-                }`}
+                  }`}
               >
                 <Banknote className="w-5 h-5 text-amber-500" />
                 <span className="text-xs">Espèces</span>
