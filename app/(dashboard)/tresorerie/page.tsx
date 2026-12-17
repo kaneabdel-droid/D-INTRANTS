@@ -4,7 +4,7 @@ import { getDictionary, getLocale } from '@/dictionaries'
 import CreateCompteButton from './CreateCompteButton'
 import AddEcritureButton from './AddEcritureButton'
 import FitAmount from './FitAmount'
-import EcritureRowActions from './EcritureRowActions'
+import JournalTresorerieTable from './JournalTresorerieTable'
 import Link from 'next/link'
 import PrintJournalButton from '@/components/PrintJournalButton'
 import ConfigCompteDirectButton from './ConfigCompteDirectButton'
@@ -174,53 +174,26 @@ export default async function TresoreriePage({ searchParams }: { searchParams: P
       </div>
 
       <h3 className="mt-10 mb-4 text-lg font-semibold text-foreground">{t.journal}</h3>
-      <div className="overflow-hidden overflow-x-auto shadow ring-1 ring-surface-border rounded-lg bg-surface">
-        <table className="min-w-full divide-y divide-surface-border">
-          <thead className="bg-background/50">
-            <tr>
-              <th scope="col" className="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-foreground sm:pl-6">{t.colDate}</th>
-              <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-foreground">{t.colCompte}</th>
-              <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-foreground">Tiers</th>
-              <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-foreground">{t.colCategorie}</th>
-              <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-foreground">{t.colMotif}</th>
-              <th scope="col" className="px-3 py-3.5 text-right text-sm font-semibold text-foreground">{t.colMontant}</th>
-              <th scope="col" className="relative py-3.5 pl-3 pr-4 sm:pr-6">
-                <span className="sr-only">{c.actions}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-surface-border bg-surface">
-            {(mouvements ?? []).map((m) => (
-              <tr key={m.id}>
-                <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm text-foreground-muted sm:pl-6">
-                  {m.date_mouvement ? new Date(m.date_mouvement).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'}
-                </td>
-                <td className="px-3 py-4 text-sm text-foreground">{compteParId.get(m.compte_tresorerie_id)?.nom ?? '-'}</td>
-                <td className="px-3 py-4 text-sm text-foreground">{m.reference_id ? (tiersMap.get(m.reference_id) ?? '-') : '-'}</td>
-                <td className="px-3 py-4 text-sm text-foreground-muted capitalize">{(m.categorie ?? '-').replace('_', ' ')}</td>
-                <td className="px-3 py-4 text-sm text-foreground-muted">{m.motif || '-'}</td>
-                <td className={`px-3 py-4 text-sm text-right font-medium ${m.type_mouvement === 'entree' ? 'text-success' : 'text-danger'}`}>
-                  {m.type_mouvement === 'entree' ? '+' : '-'}{Number(m.montant).toLocaleString('fr-FR')}
-                </td>
-                <td className="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
-                  <EcritureRowActions
-                    ecriture={m}
-                    comptes={comptes ?? []}
-                    compteContrepartieId={m.reference_id && !m.reference_type ? compteParEcritureVirementId.get(m.reference_id) ?? null : null}
-                    originLabel={m.reference_type ? m.reference_type.replace('_', ' ') : null}
-                    dict={dict}
-                  />
-                </td>
-              </tr>
-            ))}
-            {(mouvements ?? []).length === 0 && (
-              <tr>
-                <td colSpan={7} className="py-8 text-center text-sm text-foreground-muted">{t.emptyMouvements}</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <JournalTresorerieTable
+        rows={(mouvements ?? []).map((m) => ({
+          id: m.id,
+          compte_tresorerie_id: m.compte_tresorerie_id,
+          compteNom: compteParId.get(m.compte_tresorerie_id)?.nom ?? '-',
+          dateLabel: m.date_mouvement ? new Date(m.date_mouvement).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-',
+          categorie: m.categorie ?? null,
+          tiers: m.reference_id ? (tiersMap.get(m.reference_id) ?? '-') : '-',
+          motif: m.motif ?? null,
+          type_mouvement: m.type_mouvement,
+          montant: Number(m.montant),
+          reference_id: m.reference_id ?? null,
+          reference_type: m.reference_type ?? null,
+          compteContrepartieId: m.reference_id && !m.reference_type ? compteParEcritureVirementId.get(m.reference_id) ?? null : null,
+          originLabel: m.reference_type ? m.reference_type.replace('_', ' ') : null,
+        }))}
+        comptes={(comptes ?? []).map((cpt) => ({ id: cpt.id, nom: cpt.nom }))}
+        dict={dict}
+        colOrder="tiers_categorie"
+      />
     </div>
   )
 }

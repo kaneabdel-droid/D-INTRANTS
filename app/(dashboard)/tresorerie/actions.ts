@@ -452,3 +452,192 @@ export async function configurerCompteEncaissementDirect(formData: FormData): Pr
   revalidatePath('/ventes')
   return { success: true }
 }
+
+export type DetailLigneArticle = {
+  designation: string
+  unite: string
+  quantite: number
+  prixUnitaire: number
+  montantLigne: number
+}
+
+export type DetailOperationTresorerie = {
+  id: string
+  dateMouvement: string | null
+  typeMouvement: string
+  montant: number
+  categorie: string | null
+  motif: string | null
+  compteNom: string
+  referenceType: string | null
+  referenceId: string | null
+  tiersNom: string | null
+  pieceNumero: string | null
+  modePaiement: string | null
+  statutDocument: string | null
+  montantTotalDocument: number | null
+  montantPayeDocument: number | null
+  montantRestantDocument: number | null
+  compteContrepartieNom: string | null
+  lignes: DetailLigneArticle[]
+}
+
+export async function getDetailOperationTresorerie(
+  id: string
+): Promise<{ data?: DetailOperationTresorerie; error?: string }> {
+  const context = await requireGerantOuTresorier('/tresorerie', 'lire')
+  const supabase = await createClient()
+
+  const { data: m, error: errM } = await supabase
+    .from('journal_tresorerie')
+    .select('id, compte_tresorerie_id, type_mouvement, montant, categorie, motif, date_mouvement, reference_id, reference_type')
+    .eq('id', id)
+    .eq('magasin_id', context.magasinId)
+    .single()
+
+  if (errM || !m) return { error: 'Écriture introuvable' }
+
+  const { data: compteRow } = await supabase
+    .from('comptes_tresorerie')
+    .select('nom')
+    .eq('id', m.compte_tresorerie_id)
+    .single()
+
+  const detail: DetailOperationTresorerie = {
+    id: m.id,
+    dateMouvement: m.date_mouvement ?? null,
+    typeMouvement: m.type_mouvement,
+    montant: Number(m.montant),
+    categorie: m.categorie ?? null,
+    motif: m.motif ?? null,
+    compteNom: compteRow?.nom ?? '-',
+    referenceType: m.reference_type ?? null,
+    referenceId: m.reference_id ?? null,
+    tiersNom: null,
+    pieceNumero: null,
+    modePaiement: null,
+    statutDocument: null,
+    montantTotalDocument: null,
+    montantPayeDocument: null,
+    montantRestantDocument: null,
+    compteContrepartieNom: null,
+    lignes: [],
+  }
+
+  if (m.reference_type === 'vente' && m.reference_id) {
+    const { data: v } = await supabase
+      .from('ventes')
+      .select('numero, mode_paiement, montant_total, montant_paye, statut, clients(nom), lignes_vente(quantite, prix_unitaire, montant_ligne, articles(designation, unite))')
+      .eq('id', m.reference_id)
+      .single()
+    if (v) {
+      const cli = Array.isArray(v.clients) ? v.clients[0] : v.clients
+      detail.tiersNom = (cli as { nom?: string } | null)?.nom ?? 'Client comptoir'
+      detail.pieceNumero = v.numero ?? null
+      detail.modePaiement = v.mode_paiement ?? null
+      detail.statutDocument = v.statut ?? null
+      detail.montantTotalDocument = Number(v.montant_total ?? 0)
+      detail.montantPayeDocument = Number(v.montant_paye ?? 0)
+      detail.montantRestantDocument = Math.max(0, detail.montantTotalDocument - detail.montantPayeDocument)
+      detail.lignes = ((v.lignes_vente as unknown as Array<{
+        quantite: number
+        prix_unitaire: number
+        montant_ligne: number
+        articles: { designation?: string; unite?: string } | Array<{ designation?: string; unite?: string }> | null
+      }>) ?? []).map((lv) => {
+        const art = Array.isArray(lv.articles) ? lv.articles[0] : lv.articles
+        return {
+          designation: art?.designation ?? 'Article',
+          unite: art?.unite ?? '',
+          quantite: Number(lv.quantite ?? 0),
+          prixUnitaire: Number(lv.prix_unitaire ?? 0),
+          montantLigne: Number(lv.montant_ligne ?? Number(lv.quantite ?? 0) * Number(lv.prix_unitaire ?? 0)),
+        }
+      })
+    }
+  } else if (m.reference_type === 'achat' && m.reference_id) {
+    const { data: a } = await supabase
+      .from('achats')
+      .select('numero, mode_paiement, montant_total, montant_paye, statut, fournisseurs(nom), lignes_achat(quantite, prix_unitaire_achat, montant_ligne, articles(designation, unite))')
+      .eq('id', m.reference_id)
+      .single()
+    if (a) {
+      const four = Array.isArray(a.fournisseurs) ? a.fournisseurs[0] : a.fournisseurs
+      detail.tiersNom = (four as { nom?: string } | null)?.nom ?? 'Fournisseur divers'
+      detail.pieceNumero = a.numero ?? null
+      detail.modePaiement = a.mode_paiement ?? null
+      detail.statutDocument = a.statut ?? null
+      detail.montantTotalDocument = Number(a.montant_total ?? 0)
+      detail.montantPayeDocument = Number(a.montant_paye ?? 0)
+      detail.montantRestantDocument = Math.max(0, detail.montantTotalDocument - detail.montantPayeDocument)
+      detail.lignes = ((a.lignes_achat as unknown as Array<{
+        quantite: number
+        prix_unitaire_achat: number
+        montant_ligne: number
+        articles: { designation?: string; unite?: string } | Array<{ designation?: string; unite?: string }> | null
+      }>) ?? []).map((la) => {
+        const art = Array.isArray(la.articles) ? la.articles[0] : la.articles
+        return {
+          designation: art?.designation ?? 'Article',
+          unite: art?.unite ?? '',
+          quantite: Number(la.quantite ?? 0),
+          prixUnitaire: Number(la.prix_unitaire_achat ?? 0),
+          montantLigne: Number(la.montant_ligne ?? Number(la.quantite ?? 0) * Number(la.prix_unitaire_achat ?? 0)),
+        }
+      })
+    }
+  } else if (m.reference_type === 'charge' && m.reference_id) {
+    const { data: ch } = await supabase
+      .from('charges')
+      .select('categorie, libelle, montant, date_charge, motif')
+      .eq('id', m.reference_id)
+      .single()
+    if (ch) {
+      detail.motif = ch.libelle || ch.motif || detail.motif
+      detail.categorie = ch.categorie || detail.categorie
+      detail.montantTotalDocument = Number(ch.montant ?? detail.montant)
+    }
+  } else if (m.reference_type === 'creance' && m.reference_id) {
+    const { data: cr } = await supabase
+      .from('creances')
+      .select('montant_initial, montant_restant, statut, clients(nom)')
+      .eq('id', m.reference_id)
+      .single()
+    if (cr) {
+      const cli = Array.isArray(cr.clients) ? cr.clients[0] : cr.clients
+      detail.tiersNom = (cli as { nom?: string } | null)?.nom ?? null
+      detail.montantTotalDocument = Number(cr.montant_initial ?? 0)
+      detail.montantRestantDocument = Number(cr.montant_restant ?? 0)
+      detail.statutDocument = cr.statut ?? null
+    }
+  } else if (m.reference_type === 'dette' && m.reference_id) {
+    const { data: dt } = await supabase
+      .from('dettes')
+      .select('montant_initial, montant_restant, statut, fournisseurs(nom)')
+      .eq('id', m.reference_id)
+      .single()
+    if (dt) {
+      const four = Array.isArray(dt.fournisseurs) ? dt.fournisseurs[0] : dt.fournisseurs
+      detail.tiersNom = (four as { nom?: string } | null)?.nom ?? null
+      detail.montantTotalDocument = Number(dt.montant_initial ?? 0)
+      detail.montantRestantDocument = Number(dt.montant_restant ?? 0)
+      detail.statutDocument = dt.statut ?? null
+    }
+  } else if (m.categorie === 'virement' && m.reference_id && !m.reference_type) {
+    const { data: contre } = await supabase
+      .from('journal_tresorerie')
+      .select('compte_tresorerie_id')
+      .eq('id', m.reference_id)
+      .single()
+    if (contre?.compte_tresorerie_id) {
+      const { data: cptAutre } = await supabase
+        .from('comptes_tresorerie')
+        .select('nom')
+        .eq('id', contre.compte_tresorerie_id)
+        .single()
+      detail.compteContrepartieNom = cptAutre?.nom ?? null
+    }
+  }
+
+  return { data: detail }
+}
