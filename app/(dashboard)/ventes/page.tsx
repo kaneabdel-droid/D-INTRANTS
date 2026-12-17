@@ -42,7 +42,7 @@ export default async function VentesPage({
 
   const { data: comptes } = await supabase
     .from('comptes_tresorerie')
-    .select('id, nom, type_compte')
+    .select('id, nom, type_compte, fournisseur_electronique, identifiant_marchand')
     .eq('magasin_id', context.magasinId)
     .order('nom')
 

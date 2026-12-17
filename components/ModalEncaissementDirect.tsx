@@ -31,6 +31,9 @@ interface ModalEncaissementDirectProps {
   commandeRef?: string;
   pointDeVente?: string;
   caissier?: string;
+  initialMethode?: "wave" | "orange_money" | "tpe_carte" | "especes";
+  compteNom?: string;
+  identifiantMarchand?: string | null;
   onClose: () => void;
   onSuccess: (tx: TransactionDirecte) => void;
 }
@@ -41,13 +44,16 @@ export function ModalEncaissementDirect({
   commandeRef = "Vente Intrants",
   pointDeVente = "Caisse Centrale Intrants",
   caissier = "Caissier en service",
+  initialMethode = "wave",
+  compteNom,
+  identifiantMarchand,
   onClose,
   onSuccess,
 }: ModalEncaissementDirectProps) {
   const [comptes, setComptes] = useState<CompteMarchandDirect[]>([]);
   const [methodeActive, setMethodeActive] = useState<
     "wave" | "orange_money" | "tpe_carte" | "especes"
-  >("wave");
+  >(initialMethode);
 
   // QR Codes générés en DataURL
   const [waveQrUrl, setWaveQrUrl] = useState<string>("");
@@ -77,7 +83,10 @@ export function ModalEncaissementDirect({
 
     // Générer QR code Wave dynamique avec le montant
     const compteWave = loadedComptes.find((c) => c.type === "wave" && c.actif);
-    const waveNum = compteWave?.numeroOuCode || "+221774500000";
+    const waveNum =
+      (initialMethode === "wave" && identifiantMarchand?.trim()) ||
+      compteWave?.numeroOuCode ||
+      "+221774500000";
     const wavePayload = `https://pay.wave.com/m/${encodeURIComponent(
       waveNum.replace(/\s+/g, "")
     )}?amount=${montant}`;
@@ -88,16 +97,27 @@ export function ModalEncaissementDirect({
 
     // Générer QR code Orange Money
     const compteOm = loadedComptes.find((c) => c.type === "orange_money" && c.actif);
-    const omCode = compteOm?.numeroOuCode || "781045";
+    const omCode =
+      (initialMethode === "orange_money" && identifiantMarchand?.trim()) ||
+      compteOm?.numeroOuCode ||
+      "781045";
     const omPayload = `OMPAY:${omCode}:${montant}`;
 
     QRCode.toDataURL(omPayload, { width: 220, margin: 1 })
       .then((url) => setOmQrUrl(url))
       .catch((err) => console.warn("Erreur génération QR OM:", err));
-  }, [montant]);
+  }, [montant, initialMethode, identifiantMarchand]);
 
   const compteWave = comptes.find((c) => c.type === "wave" && c.actif);
   const compteOm = comptes.find((c) => c.type === "orange_money" && c.actif);
+  const waveNumeroAffiche =
+    (initialMethode === "wave" && identifiantMarchand?.trim()) ||
+    compteWave?.numeroOuCode ||
+    "+221 77 450 00 00";
+  const omCodeAffiche =
+    (initialMethode === "orange_money" && identifiantMarchand?.trim()) ||
+    compteOm?.numeroOuCode ||
+    "781045";
   const tpeDisponibles = comptes.filter((c) => c.type === "tpe_banque" && c.actif);
   const compteTpeActuel = tpeDisponibles.find((t) => t.id === tpeSelectionneId) || tpeDisponibles[0];
 
@@ -131,16 +151,16 @@ export function ModalEncaissementDirect({
         return;
       }
       referenceExterne = waveRefTransaction.trim();
-      methodeLibelle = `Wave Direct Marchand (${compteWave?.nom || "Caisse Intrants"})`;
-      terminalNom = compteWave?.nom || "Smartphone Caisse Wave";
+      methodeLibelle = `Wave Direct Marchand (${compteNom || compteWave?.nom || "Caisse Intrants"})`;
+      terminalNom = compteNom || compteWave?.nom || "Smartphone Caisse Wave";
     } else if (methodeActive === "orange_money") {
       if (!omRefTransaction.trim()) {
         setErreur("Veuillez renseigner la référence de transaction Orange Money reçue par SMS.");
         return;
       }
       referenceExterne = omRefTransaction.trim();
-      methodeLibelle = `Orange Money Direct (#144# - Code: ${compteOm?.numeroOuCode || "781045"})`;
-      terminalNom = compteOm?.nom || "Compte Marchand OM";
+      methodeLibelle = `Orange Money Direct (#144# - Code: ${omCodeAffiche})`;
+      terminalNom = compteNom || compteOm?.nom || "Compte Marchand OM";
     } else if (methodeActive === "tpe_carte") {
       if (!tpeStanAutorisation.trim()) {
         setErreur("Veuillez saisir le N° d'autorisation ou STAN imprimé sur le ticket du TPE bancaire.");
@@ -149,8 +169,8 @@ export function ModalEncaissementDirect({
       referenceExterne = `STAN-${tpeStanAutorisation.trim()}${
         tpeDerniersChiffres ? ` / Carte **** ${tpeDerniersChiffres.trim()}` : ""
       }`;
-      methodeLibelle = `TPE Carte Bancaire (${compteTpeActuel?.banqueOuOperateur || "Banque"} - ${tpeReseauCarte})`;
-      terminalNom = compteTpeActuel?.nom || "TPE Bancaire Intrants";
+      methodeLibelle = `TPE Carte Bancaire (${compteNom || compteTpeActuel?.banqueOuOperateur || "Banque"} - ${tpeReseauCarte})`;
+      terminalNom = compteNom || compteTpeActuel?.nom || "TPE Bancaire Intrants";
     } else if (methodeActive === "especes") {
       if (especesMontantRecu < montant) {
         setErreur(`Le montant reçu (${formatMontant(especesMontantRecu)}) est inférieur au montant dû (${formatMontant(montant)}).`);
@@ -213,6 +233,12 @@ export function ModalEncaissementDirect({
             <p className="text-xs text-foreground-muted mt-1">
               Réf : <span className="font-semibold text-foreground">{commandeRef}</span> • Client :{" "}
               <span className="font-semibold text-foreground">{clientNom}</span>
+              {compteNom && (
+                <>
+                  {" "}• Compte lié :{" "}
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{compteNom}</span>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -387,12 +413,12 @@ export function ModalEncaissementDirect({
                         <span className="text-[11px] text-foreground-muted block">Numéro Marchand Direct Wave :</span>
                         <div className="flex items-center justify-between mt-0.5">
                           <span className="font-mono font-bold text-sm text-sky-600 dark:text-sky-400">
-                            {compteWave?.numeroOuCode || "+221 77 450 00 00"}
+                            {waveNumeroAffiche}
                           </span>
                           <button
                             type="button"
                             onClick={() =>
-                              handleCopier(compteWave?.numeroOuCode || "+221774500000", "Numéro Wave")
+                              handleCopier(waveNumeroAffiche, "Numéro Wave")
                             }
                             className="text-foreground-muted hover:text-foreground p-1"
                             title="Copier le numéro"
@@ -455,11 +481,11 @@ export function ModalEncaissementDirect({
                         <span className="text-[11px] text-foreground-muted block">Code Marchand Orange Money Direct :</span>
                         <div className="flex items-center justify-between mt-0.5">
                           <span className="font-mono font-bold text-sm text-orange-600 dark:text-orange-400">
-                            {compteOm?.numeroOuCode || "781045"}
+                            {omCodeAffiche}
                           </span>
                           <button
                             type="button"
-                            onClick={() => handleCopier(compteOm?.numeroOuCode || "781045", "Code OM")}
+                            onClick={() => handleCopier(omCodeAffiche, "Code OM")}
                             className="text-foreground-muted hover:text-foreground p-1"
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -468,7 +494,7 @@ export function ModalEncaissementDirect({
                       </div>
 
                       <div className="p-2 rounded-lg bg-orange-500/10 text-orange-700 dark:text-orange-300 text-[11px] font-mono">
-                        #144#391*{compteOm?.numeroOuCode || "781045"}*{montant}#
+                        #144#391*{omCodeAffiche}*{montant}#
                       </div>
 
                       <p className="text-foreground-muted leading-relaxed">

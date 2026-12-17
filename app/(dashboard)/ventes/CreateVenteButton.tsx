@@ -9,10 +9,30 @@ import { toast } from 'sonner'
 import type { Dictionary } from '@/dictionaries'
 import { creerVente } from './actions'
 import { executeOfflineSafe } from '@/lib/offline/offline-action-helper'
+import { ModalEncaissementDirect } from '@/components/ModalEncaissementDirect'
 
 type Article = { id: string; designation: string; unite: string; prix_vente: number }
 type Client = { id: string; nom: string }
-type Compte = { id: string; nom: string; type_compte: string }
+type Compte = {
+  id: string
+  nom: string
+  type_compte: string
+  fournisseur_electronique?: string | null
+  identifiant_marchand?: string | null
+}
+
+function detecterMethodeDirecte(compte?: Compte | null): 'wave' | 'orange_money' | 'tpe_carte' | null {
+  if (!compte || compte.type_compte === 'caisse') return null
+  const f = (compte.fournisseur_electronique || '').toLowerCase()
+  const n = (compte.nom || '').toLowerCase()
+  if (f === 'wave' || n.includes('wave')) return 'wave'
+  if (f === 'orange_money' || n.includes('orange') || /\bom\b/.test(n)) return 'orange_money'
+  if (compte.type_compte === 'banque' || /tpe|carte|banque|cbao|boa|sgbs|ecobank|lba|cncas|bicis/.test(n)) {
+    return 'tpe_carte'
+  }
+  if (compte.type_compte === 'mobile_money') return 'wave'
+  return null
+}
 
 const ligneSchema = z.object({
   article_id: z.string().min(1, 'Article requis'),
@@ -46,6 +66,14 @@ export default function CreateVenteButton({
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [encaissementDirect, setEncaissementDirect] = useState<{
+    montant: number
+    clientNom: string
+    commandeRef: string
+    initialMethode: 'wave' | 'orange_money' | 'tpe_carte'
+    compteNom: string
+    identifiantMarchand?: string | null
+  } | null>(null)
 
   const defaultCompteId = (comptes.find((co) => co.type_compte === 'caisse') || comptes[0])?.id || ''
 
@@ -63,6 +91,9 @@ export default function CreateVenteButton({
   const { fields, append, remove } = useFieldArray({ control, name: 'lignes' })
   const lignes = watch('lignes')
   const modePaiement = watch('mode_paiement')
+  const compteSelectionneId = watch('compte_tresorerie_id')
+  const compteSelectionne = comptes.find((co) => co.id === (compteSelectionneId || defaultCompteId))
+  const methodeDirecteSelectionnee = detecterMethodeDirecte(compteSelectionne)
   const montantTotal = lignes.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0), 0)
 
   // Force montant_paye to be equal to montantTotal when mode_paiement is 'comptant', and 0 when 'credit'
@@ -114,8 +145,21 @@ export default function CreateVenteButton({
       close()
       toast.info('💾 Vente d\'intrants enregistrée hors-ligne ! Synchronisation automatique dès le retour du réseau.', { duration: 6000 })
     } else {
+      const compteChoisi = comptes.find((co) => co.id === compteId)
+      const methodeDirecte = effectiveMontantPaye > 0 ? detecterMethodeDirecte(compteChoisi) : null
+      const clientNom = clients.find((cl) => cl.id === values.client_id)?.nom || t.walkInClient
       close()
       toast.success(t.saved)
+      if (methodeDirecte && compteChoisi) {
+        setEncaissementDirect({
+          montant: effectiveMontantPaye,
+          clientNom,
+          commandeRef: `Vente ${values.mode_paiement}`,
+          initialMethode: methodeDirecte,
+          compteNom: compteChoisi.nom,
+          identifiantMarchand: compteChoisi.identifiant_marchand ?? null,
+        })
+      }
     }
   }
 
@@ -255,6 +299,11 @@ export default function CreateVenteButton({
                             </option>
                           ))}
                         </select>
+                        {methodeDirecteSelectionnee && (
+                          <p className="mt-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                            Encaissement direct ({methodeDirecteSelectionnee === 'wave' ? 'Wave' : methodeDirecteSelectionnee === 'orange_money' ? 'Orange Money' : 'TPE Carte'} — 0 %) ouvert à la validation.
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}
@@ -280,6 +329,20 @@ export default function CreateVenteButton({
             </div>
           </div>
         </div>
+      )}
+      {encaissementDirect && (
+        <ModalEncaissementDirect
+          montant={encaissementDirect.montant}
+          clientNom={encaissementDirect.clientNom}
+          commandeRef={encaissementDirect.commandeRef}
+          initialMethode={encaissementDirect.initialMethode}
+          compteNom={encaissementDirect.compteNom}
+          identifiantMarchand={encaissementDirect.identifiantMarchand}
+          onClose={() => setEncaissementDirect(null)}
+          onSuccess={() => {
+            toast.success('Encaissement direct enregistré (0 % commission)')
+          }}
+        />
       )}
     </>
   )

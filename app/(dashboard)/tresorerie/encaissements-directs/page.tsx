@@ -50,10 +50,25 @@ export default function EncaissementsDirectsPage() {
   // Onglet : 'transactions' ou 'comptes'
   const [ongletActif, setOngletActif] = useState<"transactions" | "comptes">("transactions");
   const [modalNouveauCompte, setModalNouveauCompte] = useState(false);
+  const [methodeInitiale, setMethodeInitiale] = useState<"wave" | "orange_money" | "tpe_carte" | "especes">("wave");
+  const [compteLieNom, setCompteLieNom] = useState<string | undefined>(undefined);
+  const [identifiantLie, setIdentifiantLie] = useState<string | null>(null);
 
   useEffect(() => {
     setTransactions(getTransactionsDirectes());
     setComptes(getComptesMarchandsDirects());
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const m = params.get("methode");
+      if (m === "wave" || m === "orange_money" || m === "tpe_carte" || m === "especes") {
+        setMethodeInitiale(m);
+        setFiltreMethode(m);
+      }
+      const cpt = params.get("compte");
+      if (cpt) setCompteLieNom(cpt);
+      const ident = params.get("identifiant");
+      if (ident) setIdentifiantLie(ident);
+    }
   }, []);
 
   const stats = getTotalEconomiesAggregateurs();
@@ -429,6 +444,9 @@ export default function EncaissementsDirectsPage() {
           montant={montantSaisi}
           clientNom={nomClientSaisi}
           commandeRef={refVenteSaisie}
+          initialMethode={methodeInitiale}
+          compteNom={compteLieNom}
+          identifiantMarchand={identifiantLie}
           onClose={() => setModalEncaissementOuvert(false)}
           onSuccess={handlePaiementReussi}
         />
