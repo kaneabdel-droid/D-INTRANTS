@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useForm, useFieldArray, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -11,6 +11,7 @@ import { creerAchat } from './actions'
 
 type Article = { id: string; designation: string; unite: string }
 type Fournisseur = { id: string; nom: string }
+type Compte = { id: string; nom: string; type_compte: string }
 
 const ligneSchema = z.object({
   article_id: z.string().min(1, 'Article requis'),
@@ -22,12 +23,23 @@ const achatSchema = z.object({
   fournisseur_id: z.string(),
   mode_paiement: z.enum(['comptant', 'credit', 'mixte']),
   montant_paye: z.coerce.number().nonnegative('Doit être ≥ 0'),
+  compte_tresorerie_id: z.string().optional(),
   lignes: z.array(ligneSchema).min(1, 'Ajoutez au moins une ligne'),
 })
 
 type AchatForm = z.infer<typeof achatSchema>
 
-export default function CreateAchatButton({ articles, fournisseurs, dict }: { articles: Article[]; fournisseurs: Fournisseur[]; dict: Dictionary }) {
+export default function CreateAchatButton({
+  articles,
+  fournisseurs,
+  comptes = [],
+  dict,
+}: {
+  articles: Article[]
+  fournisseurs: Fournisseur[]
+  comptes?: Compte[]
+  dict: Dictionary
+}) {
   const t = dict.achats
   const v = dict.ventes
   const c = dict.common
@@ -35,12 +47,15 @@ export default function CreateAchatButton({ articles, fournisseurs, dict }: { ar
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { register, control, handleSubmit, watch, reset, formState: { errors } } = useForm<AchatForm>({
+  const defaultCompteId = (comptes.find((co) => co.type_compte === 'caisse') || comptes[0])?.id || ''
+
+  const { register, control, handleSubmit, watch, reset, setValue, formState: { errors } } = useForm<AchatForm>({
     resolver: zodResolver(achatSchema),
     defaultValues: {
       fournisseur_id: '',
       mode_paiement: 'comptant',
       montant_paye: 0,
+      compte_tresorerie_id: defaultCompteId,
       lignes: [{ article_id: '', quantite: 1, prix_unitaire_achat: 0 }],
     },
   })
@@ -49,6 +64,15 @@ export default function CreateAchatButton({ articles, fournisseurs, dict }: { ar
   const lignes = watch('lignes')
   const modePaiement = watch('mode_paiement')
   const montantTotal = lignes.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix_unitaire_achat) || 0), 0)
+
+  // Force montant_paye = montantTotal pour un achat comptant, et 0 pour un achat à crédit
+  useEffect(() => {
+    if (modePaiement === 'comptant') {
+      setValue('montant_paye', montantTotal, { shouldValidate: true })
+    } else if (modePaiement === 'credit') {
+      setValue('montant_paye', 0, { shouldValidate: true })
+    }
+  }, [modePaiement, montantTotal, setValue])
 
   const close = () => {
     setIsOpen(false)
@@ -59,11 +83,19 @@ export default function CreateAchatButton({ articles, fournisseurs, dict }: { ar
   const onSubmit = async (values: AchatForm) => {
     setLoading(true)
     setError(null)
+    const effectiveMontantPaye =
+      values.mode_paiement === 'comptant'
+        ? montantTotal
+        : values.mode_paiement === 'credit'
+          ? 0
+          : values.montant_paye
+    const compteId = values.compte_tresorerie_id || defaultCompteId || null
     const res = await creerAchat(
       values.fournisseur_id || null,
       values.mode_paiement,
-      values.montant_paye,
-      values.lignes
+      effectiveMontantPaye,
+      values.lignes,
+      compteId
     )
     setLoading(false)
     if (res?.error) setError(res.error)
@@ -174,15 +206,32 @@ export default function CreateAchatButton({ articles, fournisseurs, dict }: { ar
                   </div>
 
                   {(modePaiement === 'comptant' || modePaiement === 'mixte') && (
-                    <div>
-                      <label className="block text-sm font-medium text-foreground">{v.montantPayeLabel}</label>
-                      <input
-                        type="number"
-                        step="any"
-                        {...register('montant_paye')}
-                        className="mt-1 block w-full rounded-md bg-background border border-surface-border text-foreground px-3 py-2"
-                      />
-                      {errors.montant_paye && <p className="text-xs text-danger mt-1">{errors.montant_paye.message}</p>}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-sm font-medium text-foreground">{v.montantPayeLabel}</label>
+                        <input
+                          type="number"
+                          step="any"
+                          {...register('montant_paye')}
+                          className="mt-1 block w-full rounded-md bg-background border border-surface-border text-foreground px-3 py-2 disabled:opacity-50"
+                          readOnly={modePaiement === 'comptant'}
+                        />
+                        {errors.montant_paye && <p className="text-xs text-danger mt-1">{errors.montant_paye.message}</p>}
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-foreground">Compte de trésorerie</label>
+                        <select
+                          {...register('compte_tresorerie_id')}
+                          className="mt-1 block w-full rounded-md bg-background border border-surface-border text-foreground px-3 py-2"
+                        >
+                          {comptes.length === 0 && <option value="">Caisse par défaut</option>}
+                          {comptes.map((co) => (
+                            <option key={co.id} value={co.id}>
+                              {co.nom} ({co.type_compte})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   )}
                 </form>

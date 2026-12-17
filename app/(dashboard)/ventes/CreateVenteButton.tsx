@@ -12,6 +12,7 @@ import { executeOfflineSafe } from '@/lib/offline/offline-action-helper'
 
 type Article = { id: string; designation: string; unite: string; prix_vente: number }
 type Client = { id: string; nom: string }
+type Compte = { id: string; nom: string; type_compte: string }
 
 const ligneSchema = z.object({
   article_id: z.string().min(1, 'Article requis'),
@@ -23,17 +24,30 @@ const venteSchema = z.object({
   client_id: z.string(),
   mode_paiement: z.enum(['comptant', 'credit', 'mixte']),
   montant_paye: z.coerce.number().nonnegative('Doit être ≥ 0'),
+  compte_tresorerie_id: z.string().optional(),
   lignes: z.array(ligneSchema).min(1, 'Ajoutez au moins une ligne'),
 })
 
 type VenteForm = z.infer<typeof venteSchema>
 
-export default function CreateVenteButton({ articles, clients, dict }: { articles: Article[]; clients: Client[]; dict: Dictionary }) {
+export default function CreateVenteButton({
+  articles,
+  clients,
+  comptes = [],
+  dict,
+}: {
+  articles: Article[]
+  clients: Client[]
+  comptes?: Compte[]
+  dict: Dictionary
+}) {
   const t = dict.ventes
   const c = dict.common
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const defaultCompteId = (comptes.find((co) => co.type_compte === 'caisse') || comptes[0])?.id || ''
 
   const { register, control, handleSubmit, watch, reset, setValue, formState: { errors } } = useForm<VenteForm>({
     resolver: zodResolver(venteSchema),
@@ -41,6 +55,7 @@ export default function CreateVenteButton({ articles, clients, dict }: { article
       client_id: '',
       mode_paiement: 'comptant',
       montant_paye: 0,
+      compte_tresorerie_id: defaultCompteId,
       lignes: [{ article_id: '', quantite: 1, prix_unitaire: 0 }],
     },
   })
@@ -50,10 +65,12 @@ export default function CreateVenteButton({ articles, clients, dict }: { article
   const modePaiement = watch('mode_paiement')
   const montantTotal = lignes.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0), 0)
 
-  // Force montant_paye to be equal to montantTotal when mode_paiement is 'comptant'
+  // Force montant_paye to be equal to montantTotal when mode_paiement is 'comptant', and 0 when 'credit'
   useEffect(() => {
     if (modePaiement === 'comptant') {
       setValue('montant_paye', montantTotal, { shouldValidate: true })
+    } else if (modePaiement === 'credit') {
+      setValue('montant_paye', 0, { shouldValidate: true })
     }
   }, [modePaiement, montantTotal, setValue])
 
@@ -66,20 +83,29 @@ export default function CreateVenteButton({ articles, clients, dict }: { article
   const onSubmit = async (values: VenteForm) => {
     setLoading(true)
     setError(null)
+    const effectiveMontantPaye =
+      values.mode_paiement === 'comptant'
+        ? montantTotal
+        : values.mode_paiement === 'credit'
+          ? 0
+          : values.montant_paye
+    const compteId = values.compte_tresorerie_id || defaultCompteId || null
     const res = await executeOfflineSafe({
       actionType: 'creer_vente',
       label: `Vente ${values.mode_paiement} (${montantTotal.toLocaleString('fr-FR')} FCFA)`,
       payload: {
         clientId: values.client_id || null,
         modePaiement: values.mode_paiement,
-        montantPaye: values.montant_paye,
+        montantPaye: effectiveMontantPaye,
+        compteTresorerieId: compteId,
         lignes: values.lignes
       },
       onlineAction: () => creerVente(
         values.client_id || null,
         values.mode_paiement,
-        values.montant_paye,
-        values.lignes
+        effectiveMontantPaye,
+        values.lignes,
+        compteId
       )
     })
     setLoading(false)
@@ -204,16 +230,32 @@ export default function CreateVenteButton({ articles, clients, dict }: { article
                   </div>
 
                   {(modePaiement === 'comptant' || modePaiement === 'mixte') && (
-                    <div>
-                      <label className="block text-sm font-medium text-foreground">{t.montantPayeLabel}</label>
-                      <input
-                        type="number"
-                        step="any"
-                        {...register('montant_paye')}
-                        className="mt-1 block w-full rounded-md bg-background border border-surface-border text-foreground px-3 py-2 disabled:opacity-50"
-                        readOnly={modePaiement === 'comptant'}
-                      />
-                      {errors.montant_paye && <p className="text-xs text-danger mt-1">{errors.montant_paye.message}</p>}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-sm font-medium text-foreground">{t.montantPayeLabel}</label>
+                        <input
+                          type="number"
+                          step="any"
+                          {...register('montant_paye')}
+                          className="mt-1 block w-full rounded-md bg-background border border-surface-border text-foreground px-3 py-2 disabled:opacity-50"
+                          readOnly={modePaiement === 'comptant'}
+                        />
+                        {errors.montant_paye && <p className="text-xs text-danger mt-1">{errors.montant_paye.message}</p>}
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-foreground">Compte de destination</label>
+                        <select
+                          {...register('compte_tresorerie_id')}
+                          className="mt-1 block w-full rounded-md bg-background border border-surface-border text-foreground px-3 py-2"
+                        >
+                          {comptes.length === 0 && <option value="">Caisse par défaut</option>}
+                          {comptes.map((co) => (
+                            <option key={co.id} value={co.id}>
+                              {co.nom} ({co.type_compte})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   )}
                 </form>

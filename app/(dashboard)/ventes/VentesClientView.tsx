@@ -192,6 +192,27 @@ export default function VentesClientView({
     })
   }, [allLignesVente, filterDateFrom, filterDateTo, selectedCategorie, selectedArticle])
 
+  // KPIs onglet 1 (Journal des ventes sur la période, hors annulées)
+  const statsVentesPeriode = useMemo(() => {
+    let totalVentes = 0
+    let totalEncaisse = 0
+    let nbValidees = 0
+    for (const v of ventes) {
+      if (v.statut === 'annulee') continue
+      const tot = Number(v.montant_total) || 0
+      const paye = v.mode_paiement === 'comptant' ? Math.max(Number(v.montant_paye) || 0, tot) : Number(v.montant_paye) || 0
+      totalVentes += tot
+      totalEncaisse += paye
+      nbValidees++
+    }
+    return {
+      nbValidees,
+      totalVentes,
+      totalEncaisse,
+      resteAEncaisser: Math.max(0, totalVentes - totalEncaisse),
+    }
+  }, [ventes])
+
   // KPIs onglet 2
   const statsArticles = useMemo(() => {
     let totalQte = 0
@@ -281,6 +302,65 @@ export default function VentesClientView({
       {/* ======================= ONGLET 1 : PAR VENTE ======================= */}
       {activeTab === 'ventes' && (
         <div className="animate-in fade-in-50 duration-150">
+          {/* Filtre période sur le journal de vente */}
+          <form onSubmit={handleApplyDateServer} className="mt-4 flex flex-wrap items-end gap-3">
+            <div>
+              <label className="block text-xs font-medium text-foreground-muted mb-1">Du</label>
+              <input
+                type="date"
+                value={filterDateFrom}
+                onChange={(e) => setFilterDateFrom(e.target.value)}
+                className="rounded-lg bg-surface border border-surface-border text-foreground px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-foreground-muted mb-1">Au</label>
+              <input
+                type="date"
+                value={filterDateTo}
+                onChange={(e) => setFilterDateTo(e.target.value)}
+                className="rounded-lg bg-surface border border-surface-border text-foreground px-3 py-1.5 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-lg bg-primary px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-primary-hover"
+            >
+              Filtrer
+            </button>
+            {(filterDateFrom || filterDateTo) && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="rounded-lg border border-surface-border bg-surface px-3 py-1.5 text-sm font-medium text-foreground-muted hover:text-foreground"
+              >
+                Réinitialiser
+              </button>
+            )}
+          </form>
+
+          {/* Synthèse totale sur la période */}
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-foreground-muted">Total ventes sur la période ({statsVentesPeriode.nbValidees})</p>
+              <p className="mt-1 text-xl font-bold text-foreground">
+                {statsVentesPeriode.totalVentes.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+              </p>
+            </div>
+            <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-foreground-muted">Total encaissé</p>
+              <p className="mt-1 text-xl font-bold text-success">
+                {statsVentesPeriode.totalEncaisse.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+              </p>
+            </div>
+            <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-foreground-muted">Reste à encaisser</p>
+              <p className="mt-1 text-xl font-bold text-warning">
+                {statsVentesPeriode.resteAEncaisser.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+              </p>
+            </div>
+          </div>
+
           <div className="mt-4 overflow-hidden overflow-x-auto shadow ring-1 ring-surface-border rounded-lg bg-surface">
             <table className="min-w-full divide-y divide-surface-border">
               <thead className="bg-background/50">
@@ -385,6 +465,24 @@ export default function VentesClientView({
                   </tr>
                 )}
               </tbody>
+              {ventes.length > 0 && (
+                <tfoot className="bg-background/70 border-t-2 border-surface-border">
+                  <tr>
+                    <td colSpan={3} className="py-3.5 pl-4 pr-3 text-sm font-bold text-foreground sm:pl-6">
+                      Total sur la période ({statsVentesPeriode.nbValidees} vente(s) validée(s))
+                    </td>
+                    <td className="px-3 py-3.5 text-sm text-right font-bold text-foreground">
+                      {statsVentesPeriode.totalVentes.toLocaleString('fr-FR')} {devise}
+                    </td>
+                    <td className="px-3 py-3.5 text-sm text-right font-bold text-success">
+                      {statsVentesPeriode.totalEncaisse.toLocaleString('fr-FR')} {devise}
+                    </td>
+                    <td colSpan={2} className="px-3 py-3.5 text-xs text-right text-foreground-muted sm:pr-6">
+                      Reste : {statsVentesPeriode.resteAEncaisser.toLocaleString('fr-FR')} {devise}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>

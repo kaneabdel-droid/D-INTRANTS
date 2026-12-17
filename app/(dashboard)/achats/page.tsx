@@ -5,12 +5,17 @@ import CreateAchatButton from './CreateAchatButton'
 import AnnulerAchatButton from './AnnulerAchatButton'
 import PrintJournalButton from '@/components/PrintJournalButton'
 
-export default async function AchatsPage() {
+export default async function AchatsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ from?: string; to?: string }>
+}) {
   const context = await requireGerant('/achats', 'lire')
   const supabase = await createClient()
   const dict = await getDictionary(await getLocale())
   const t = dict.achats
   const c = dict.common
+  const { from, to } = (await searchParams) ?? {}
 
   const { data: entreprise } = await supabase
     .from('entreprises')
@@ -26,12 +31,21 @@ export default async function AchatsPage() {
 
   const { data: fournisseurs } = await supabase.from('fournisseurs').select('id, nom').order('nom')
 
-  const { data: achats } = await supabase
+  const { data: comptes } = await supabase
+    .from('comptes_tresorerie')
+    .select('id, nom, type_compte')
+    .eq('magasin_id', context.magasinId)
+    .order('nom')
+
+  let achatsQuery = supabase
     .from('achats')
     .select('id, date_achat, mode_paiement, montant_total, montant_paye, statut, fournisseurs(nom)')
     .eq('magasin_id', context.magasinId)
+  if (from) achatsQuery = achatsQuery.gte('date_achat', from)
+  if (to) achatsQuery = achatsQuery.lte('date_achat', `${to}T23:59:59`)
+  const { data: achats } = await achatsQuery
     .order('date_achat', { ascending: false })
-    .limit(50)
+    .limit(from || to ? 500 : 100)
 
   const badgeStatut: Record<string, string> = {
     validee: 'bg-success/10 text-success',
@@ -49,6 +63,19 @@ export default async function AchatsPage() {
     fournisseurs: { nom: string } | { nom: string }[] | null
   }
   const nomFournisseur = (f: AchatRow['fournisseurs']) => (Array.isArray(f) ? f[0]?.nom : f?.nom)
+  const devise = entreprise?.devise || 'FCFA'
+  const achatsRows = (achats ?? []) as AchatRow[]
+  const achatsValides = achatsRows.filter((a) => a.statut !== 'annulee')
+  const totalAchatsPeriode = achatsValides.reduce((sum, a) => sum + (Number(a.montant_total) || 0), 0)
+  const totalPayePeriode = achatsValides.reduce(
+    (sum, a) =>
+      sum +
+      (a.mode_paiement === 'comptant'
+        ? Math.max(Number(a.montant_paye) || 0, Number(a.montant_total) || 0)
+        : Number(a.montant_paye) || 0),
+    0
+  )
+  const resteAPayerPeriode = Math.max(0, totalAchatsPeriode - totalPayePeriode)
 
   return (
     <div>
@@ -65,11 +92,69 @@ export default async function AchatsPage() {
               entreprise={entreprise}
             />
           )}
-          <CreateAchatButton articles={articles ?? []} fournisseurs={fournisseurs ?? []} dict={dict} />
+          <CreateAchatButton articles={articles ?? []} fournisseurs={fournisseurs ?? []} comptes={comptes ?? []} dict={dict} />
         </div>
       </div>
 
-      <div className="mt-8 overflow-hidden overflow-x-auto shadow ring-1 ring-surface-border rounded-lg bg-surface">
+      {/* Filtre période */}
+      <form method="GET" className="mt-6 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="block text-xs font-medium text-foreground-muted mb-1">Du</label>
+          <input
+            type="date"
+            name="from"
+            defaultValue={from || ''}
+            className="rounded-lg bg-surface border border-surface-border text-foreground px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-foreground-muted mb-1">Au</label>
+          <input
+            type="date"
+            name="to"
+            defaultValue={to || ''}
+            className="rounded-lg bg-surface border border-surface-border text-foreground px-3 py-1.5 text-sm"
+          />
+        </div>
+        <button
+          type="submit"
+          className="rounded-lg bg-primary px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-primary-hover"
+        >
+          Filtrer
+        </button>
+        {(from || to) && (
+          <a
+            href="/achats"
+            className="rounded-lg border border-surface-border bg-surface px-3 py-1.5 text-sm font-medium text-foreground-muted hover:text-foreground"
+          >
+            Réinitialiser
+          </a>
+        )}
+      </form>
+
+      {/* Synthèse totale des achats sur la période */}
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+          <p className="text-xs font-medium text-foreground-muted">Total achats sur la période ({achatsValides.length})</p>
+          <p className="mt-1 text-xl font-bold text-foreground">
+            {totalAchatsPeriode.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+          </p>
+        </div>
+        <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+          <p className="text-xs font-medium text-foreground-muted">Total payé / décaissé</p>
+          <p className="mt-1 text-xl font-bold text-success">
+            {totalPayePeriode.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+          </p>
+        </div>
+        <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+          <p className="text-xs font-medium text-foreground-muted">Reste à payer</p>
+          <p className="mt-1 text-xl font-bold text-warning">
+            {resteAPayerPeriode.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 overflow-hidden overflow-x-auto shadow ring-1 ring-surface-border rounded-lg bg-surface">
         <table className="min-w-full divide-y divide-surface-border">
           <thead className="bg-background/50">
             <tr>
@@ -110,6 +195,24 @@ export default async function AchatsPage() {
               </tr>
             )}
           </tbody>
+          {achatsRows.length > 0 && (
+            <tfoot className="bg-background/70 border-t-2 border-surface-border">
+              <tr>
+                <td colSpan={3} className="py-3.5 pl-4 pr-3 text-sm font-bold text-foreground sm:pl-6">
+                  Total sur la période ({achatsValides.length} achat(s) validé(s))
+                </td>
+                <td className="px-3 py-3.5 text-sm text-right font-bold text-foreground">
+                  {totalAchatsPeriode.toLocaleString('fr-FR')} {devise}
+                </td>
+                <td className="px-3 py-3.5 text-sm text-right font-bold text-success">
+                  {totalPayePeriode.toLocaleString('fr-FR')} {devise}
+                </td>
+                <td colSpan={2} className="px-3 py-3.5 text-xs text-right text-foreground-muted sm:pr-6">
+                  Reste : {resteAPayerPeriode.toLocaleString('fr-FR')} {devise}
+                </td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </div>

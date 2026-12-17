@@ -40,6 +40,12 @@ export default async function VentesPage({
     .eq('magasin_id', context.magasinId)
     .order('nom')
 
+  const { data: comptes } = await supabase
+    .from('comptes_tresorerie')
+    .select('id, nom, type_compte')
+    .eq('magasin_id', context.magasinId)
+    .order('nom')
+
   let ventesQuery = supabase
     .from('ventes')
     .select(`
@@ -91,7 +97,7 @@ export default async function VentesPage({
               entreprise={entreprise}
             />
           )}
-          <CreateVenteButton articles={articles ?? []} clients={clients ?? []} dict={dict} />
+          <CreateVenteButton articles={articles ?? []} clients={clients ?? []} comptes={comptes ?? []} dict={dict} />
         </div>
       </div>
 
